@@ -1,0 +1,164 @@
+﻿<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" id="themeMeta" content="#008069">
+  <title>S.A.M-CHAT</title>
+  <link id="favicon" rel="icon">
+  <link id="touchIcon" rel="apple-touch-icon">
+  <link id="manifestLink" rel="manifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></symbol>
+<symbol id="i-call" viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></symbol>
+<symbol id="i-video" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></symbol>
+<symbol id="i-emoji" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+<symbol id="i-tick" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M5 13l4.5 4.5L19 8"/></symbol>
+<symbol id="i-ticks" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M1.5 13l4.5 4.5L15.5 8M9 16.5l1 1L21 8"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" d="M12 7v5l3 2"/></symbol>
+<symbol id="i-group" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></symbol>
+<symbol id="i-chatplus" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 9h-4v4h-2v-4H7V9h4V5h2v4h4v2z"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></symbol>
+</svg>
+
+<div id="splash">
+  <img id="splashLogo" class="splashLogo" alt="S.A.M-CHAT">
+  <div class="splashName">S.A.M-CHAT</div>
+  <div class="splashSub">End-to-end style local messenger demo</div>
+</div>
+
+<div id="auth" class="auth hidden">
+  <div class="authCard">
+    <img class="logoImg authLogo" alt="logo">
+    <h1>S.A.M-CHAT</h1>
+    <p class="muted">নাম লিখে চ্যাট শুরু করুন</p>
+    <label class="field">
+      <span>আপনার নাম</span>
+      <input id="loginName" type="text" placeholder="যেমন: Sam" maxlength="30" autocomplete="name">
+    </label>
+    <label class="field">
+      <span>ফোন / ইউজার আইডি (ঐচ্ছিক)</span>
+      <input id="loginId" type="text" placeholder="যেমন: sam01" maxlength="30">
+    </label>
+    <button id="loginBtn" class="primaryBtn">চ্যাট শুরু করুন</button>
+    <p class="authNote">এই ডেমো ভার্সনে মেসেজ আপনার ব্রাউজারের localStorage-এ সেভ থাকে।</p>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <aside id="sidebar" class="sidebar">
+    <header class="sideHead">
+      <div class="me">
+        <div id="meAvatar" class="avatar"></div>
+        <div class="meMeta">
+          <div id="meName" class="meName"></div>
+          <div class="meSub">online</div>
+        </div>
+      </div>
+      <div class="headActions">
+        <button id="themeBtn" class="ib" title="Theme" aria-label="Theme"></button>
+        <button id="menuBtn" class="ib" title="Menu" aria-label="Menu"></button>
+      </div>
+      <div id="mainMenu" class="menu hidden">
+        <button id="newChatMenuBtn" class="menuItem">নতুন চ্যাট</button>
+        <button id="logoutBtn" class="menuItem danger">লগ আউট</button>
+      </div>
+    </header>
+
+    <div class="searchWrap">
+      <div class="searchBox">
+        <span id="searchIcon" class="searchIcon"></span>
+        <input id="searchInput" type="text" placeholder="Search or start new chat" aria-label="Search chats">
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-filter="all">All</button>
+      <button class="tab" data-filter="unread">Unread</button>
+      <button class="tab" data-filter="group">Groups</button>
+    </div>
+
+    <div id="chatList" class="chatList" aria-label="Chat list"></div>
+
+    <button id="fabNewChat" class="fab" title="New chat" aria-label="New chat"></button>
+  </aside>
+
+  <main id="chatPane" class="chatPane empty">
+    <div id="emptyState" class="emptyState">
+      <img class="logoImg emptyLogo" alt="logo">
+      <h2>S.A.M-CHAT</h2>
+      <p>বাম পাশ থেকে একটি চ্যাট সিলেক্ট করুন অথবা নতুন চ্যাট শুরু করুন।</p>
+      <div class="emptyPills">
+        <span class="pill">Local</span><span class="pill">Fast</span><span class="pill">Responsive</span>
+      </div>
+    </div>
+
+    <header id="chatHead" class="chatHead hidden">
+      <button id="backBtn" class="ib mobileOnly" aria-label="Back"></button>
+      <div id="peerAvatar" class="avatar"></div>
+      <div class="peerMeta">
+        <div id="peerName" class="peerName"></div>
+        <div id="peerStatus" class="peerStatus">tap here for contact info</div>
+      </div>
+      <div class="headActions">
+        <button id="chatSearchBtn" class="ib" title="Search" aria-label="Search"></button>
+        <button id="chatMenuBtn" class="ib" title="Menu" aria-label="Menu"></button>
+      </div>
+      <div id="chatMenu" class="menu hidden">
+        <button id="clearChatBtn" class="menuItem">Clear chat</button>
+        <button id="deleteChatBtn" class="menuItem danger">Delete chat</button>
+      </div>
+    </header>
+
+    <div id="msgArea" class="msgArea hidden" aria-live="polite"></div>
+
+    <footer id="composer" class="composer hidden">
+      <button id="emojiBtn" class="ib" title="Emoji" aria-label="Emoji"></button>
+      <button id="attachBtn" class="ib" title="Attach" aria-label="Attach"></button>
+      <input id="fileInput" type="file" accept="image/*" class="hidden">
+      <div class="inputWrap">
+        <textarea id="msgInput" rows="1" placeholder="Type a message" aria-label="Message"></textarea>
+      </div>
+      <button id="sendBtn" class="ib sendBtn" title="Send" aria-label="Send"></button>
+    </footer>
+  </main>
+</div>
+
+<div id="newChatModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="New chat">
+  <div class="modalCard">
+    <div class="modalHead">
+      <div>
+        <div class="modalTitle">নতুন চ্যাট</div>
+        <div class="modalSub">নাম লিখে নতুন কনভার্সেশন তৈরি করুন</div>
+      </div>
+      <button id="closeNewChat" class="ib" aria-label="Close"></button>
+    </div>
+    <label class="field">
+      <span>কন্টাক্ট নাম</span>
+      <input id="newChatName" type="text" placeholder="যেমন: Rahim" maxlength="30">
+    </label>
+    <div class="modalActions">
+      <button id="cancelNewChat" class="ghostBtn">Cancel</button>
+      <button id="createNewChat" class="primaryBtn small">Create</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
