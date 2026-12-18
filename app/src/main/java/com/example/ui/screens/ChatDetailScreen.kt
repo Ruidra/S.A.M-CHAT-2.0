@@ -237,6 +237,8 @@ fun ChatDetailScreen(
     var showLocationDialog by remember { mutableStateOf(false) }
     var showChatInfo by remember { mutableStateOf(false) }
     var showStarredDialog by remember { mutableStateOf(false) }
+    var showSecurityVerification by rememberSaveable(chat.id) { mutableStateOf(false) }
+    var isEncryptionVerified by rememberSaveable(chat.id) { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var previewImageUri by remember { mutableStateOf<String?>(null) }
     var selectedMessage by remember { mutableStateOf<MessageEntity?>(null) }
@@ -496,6 +498,13 @@ fun ChatDetailScreen(
                                 onClick = {
                                     showMenu = false
                                     showStarredDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Verify End-to-End Encryption") },
+                                onClick = {
+                                    showMenu = false
+                                    showSecurityVerification = true
                                 },
                             )
                             DropdownMenuItem(

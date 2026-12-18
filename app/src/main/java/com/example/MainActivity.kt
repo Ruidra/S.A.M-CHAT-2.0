@@ -169,7 +169,7 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
             showSplash -> SplashScreen()
 
             !userPrefs.profile.isLoggedIn -> {
-                AuthScreen(onLogin = { name, handle -> viewModel.login(name, handle) })
+                AuthScreen(onLogin = { name, handle, phoneE164 -> viewModel.login(name, handle, phoneE164) })
             }
 
             else -> {

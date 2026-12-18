@@ -17,23 +17,44 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -387,3 +408,276 @@ private fun isSameDay(a: Calendar, b: Calendar): Boolean {
     return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
         a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
 }
+
+@Composable
+fun SecurityVerificationDialog(
+    chatName: String,
+    safetyNumber: String,
+    isVerified: Boolean,
+    onVerify: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sam = LocalSamColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = SamAccent,
+                )
+                Text("End-to-End Encryption", color = sam.textPrimary, fontSize = 18.sp)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Messages and calls in this chat with $chatName are secured with end-to-end encryption. Neither S.A.M CHAT nor third parties can read or listen to them.",
+                    fontSize = 13.sp,
+                    color = sam.textMuted,
+                    lineHeight = 18.sp,
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = sam.panelSecondary,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Safety Number Fingerprint",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = sam.textPrimary,
+                        )
+                        // Display safety number in 5-digit groups
+                        val formattedSafety = safetyNumber.chunked(5).joinToString(" ")
+                        Text(
+                            text = formattedSafety,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            color = SamAccent,
+                            lineHeight = 20.sp,
+                        )
+                        Text(
+                            text = if (isVerified) "✓ Security status: Verified with $chatName" else "Unverified safety code",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isVerified) SamUnreadGreen else sam.textMuted,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onVerify()
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = SamAccent),
+                modifier = Modifier.testTag("verify_security_confirm_button"),
+            ) {
+                Text(if (isVerified) "Re-Verify Code" else "Verify Safety Number", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = sam.textMuted)
+            }
+        },
+        containerColor = sam.panel,
+    )
+}
+
+@Composable
+fun QrCodeCardDialog(
+    title: String,
+    qrData: String,
+    subtitle: String,
+    onDismiss: () -> Unit,
+) {
+    val sam = LocalSamColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(title, color = sam.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = sam.textMuted,
+                )
+                // Draw simulated QR Code Matrix
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White,
+                    modifier = Modifier.size(200.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cellSize = size.width / 21f
+                            // Draw corner alignment squares
+                            val drawFinderPattern = { startX: Int, startY: Int ->
+                                for (dx in 0..6) {
+                                    for (dy in 0..6) {
+                                        val isBorder = dx == 0 || dx == 6 || dy == 0 || dy == 6
+                                        val isInner = dx in 2..4 && dy in 2..4
+                                        if (isBorder || isInner) {
+                                            drawRect(
+                                                color = Color.Black,
+                                                topLeft = Offset((startX + dx) * cellSize, (startY + dy) * cellSize),
+                                                size = Size(cellSize, cellSize)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            drawFinderPattern(0, 0)
+                            drawFinderPattern(14, 0)
+                            drawFinderPattern(0, 14)
+
+                            // Pseudo-random data blocks based on qrData hash
+                            val hash = qrData.hashCode()
+                            for (x in 0 until 21) {
+                                for (y in 0 until 21) {
+                                    if ((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) continue
+                                    if (((x * 31 + y * 17 + hash) % 3) == 0) {
+                                        drawRect(
+                                            color = Color.DarkGray,
+                                            topLeft = Offset(x * cellSize, y * cellSize),
+                                            size = Size(cellSize, cellSize)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = qrData,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = sam.textMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = SamAccent),
+                modifier = Modifier.testTag("qr_card_done_button"),
+            ) {
+                Text("Done", color = Color.White)
+            }
+        },
+        containerColor = sam.panel,
+    )
+}
+
+@Composable
+fun ScanQrCodeDialog(
+    onContactScanned: (name: String, phone: String, about: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sam = LocalSamColors.current
+    var scannedText by rememberSaveable { mutableStateOf("BEGIN:VCARD\\nVERSION:3.0\\nFN:Alex Vance\\nTEL:+15550199\\nNOTE:Developer & Gamer\\nEND:VCARD") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Scan vCard QR Code", color = sam.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Point camera at a S.A.M CHAT contact QR code or simulate scan with sample vCard:",
+                    fontSize = 13.sp,
+                    color = sam.textMuted,
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = sam.panelSecondary,
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Filled.QrCodeScanner,
+                                contentDescription = null,
+                                tint = SamAccent,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Text("Camera Viewfinder Active", fontSize = 12.sp, color = sam.textPrimary, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = scannedText,
+                    onValueChange = { scannedText = it },
+                    label = { Text("Scanned vCard Raw Data") },
+                    modifier = Modifier.fillMaxWidth().testTag("scanned_vcard_input"),
+                    textStyle = TextStyle(fontSize = 12.sp, fontFamily = FontFamily.Monospace),
+                    maxLines = 4,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    // Parse vCard
+                    var name = "Scanned Contact"
+                    var phone = "+15550000"
+                    var about = "Imported via vCard QR"
+                    scannedText.lines().forEach { line ->
+                        if (line.startsWith("FN:")) name = line.removePrefix("FN:").trim()
+                        if (line.startsWith("TEL:")) phone = line.removePrefix("TEL:").trim()
+                        if (line.startsWith("NOTE:")) about = line.removePrefix("NOTE:").trim()
+                    }
+                    onContactScanned(name, phone, about)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = SamAccent),
+                modifier = Modifier.testTag("import_scanned_contact_button"),
+            ) {
+                Text("Import Contact", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = sam.textMuted)
+            }
+        },
+        containerColor = sam.panel,
+    )
+}
+

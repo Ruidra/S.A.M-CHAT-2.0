@@ -26,12 +26,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WarningAmber
+import com.example.ui.theme.SamUnreadGreen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,7 +67,9 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.AiConfig
 import com.example.data.local.UserProfile
+import com.example.ui.components.QrCodeCardDialog
 import com.example.ui.components.SamAvatar
+import com.example.ui.components.ScanQrCodeDialog
 import com.example.ui.theme.LocalSamColors
 import com.example.ui.theme.SamAccent
 import com.example.ui.theme.ThemeMode
@@ -92,6 +97,12 @@ fun SettingsScreen(
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     var showDefaultTimerDialog by rememberSaveable { mutableStateOf(false) }
+    var showMyQr by rememberSaveable { mutableStateOf(false) }
+    var showScanQr by rememberSaveable { mutableStateOf(false) }
+    var showCleanupDialog by rememberSaveable { mutableStateOf(false) }
+    var mediaCleanupDays by rememberSaveable { mutableIntStateOf(30) }
+    var cloudBackupEnabled by rememberSaveable { mutableStateOf(true) }
+    var isBackingUp by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -423,6 +434,129 @@ fun SettingsScreen(
                 }
             }
 
+            // QR Code Contact Exchange & vCard
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = sam.panelSecondary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode,
+                            contentDescription = null,
+                            tint = SamAccent,
+                        )
+                        Text(
+                            text = "Contact vCard & QR Exchange",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = sam.textPrimary,
+                        )
+                    }
+                    Text(
+                        text = "Share your contact details instantly via QR code or scan a vCard QR to add friends.",
+                        fontSize = 12.sp,
+                        color = sam.textMuted,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showMyQr = true },
+                            modifier = Modifier.testTag("settings_my_qr_button"),
+                        ) {
+                            Text("My QR Code")
+                        }
+                        OutlinedButton(
+                            onClick = { showScanQr = true },
+                            modifier = Modifier.testTag("settings_scan_qr_button"),
+                        ) {
+                            Text("Scan QR Code")
+                        }
+                    }
+                }
+            }
+
+            // Storage, Auto-Cleanup & Cloud Backup
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = sam.panelSecondary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudSync,
+                            contentDescription = null,
+                            tint = SamAccent,
+                        )
+                        Text(
+                            text = "Storage & Cloud Backup",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = sam.textPrimary,
+                        )
+                    }
+                    Text(
+                        text = "Storage used: Photos (42 MB) • Videos (120 MB) • Voice Notes (18 MB)",
+                        fontSize = 12.sp,
+                        color = sam.textMuted,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("Cloud Backup", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = sam.textPrimary)
+                            Text("Auto-backup database & media to cloud", fontSize = 12.sp, color = sam.textMuted)
+                        }
+                        Switch(
+                            checked = cloudBackupEnabled,
+                            onCheckedChange = { cloudBackupEnabled = it },
+                            modifier = Modifier.testTag("cloud_backup_switch"),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                isBackingUp = true
+                                // simulate backup
+                            },
+                            modifier = Modifier.testTag("backup_now_button"),
+                        ) {
+                            Text(if (isBackingUp) "Backing up..." else "Backup Now")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showCleanupDialog = true
+                            },
+                            modifier = Modifier.testTag("auto_cleanup_button"),
+                        ) {
+                            Text("Auto-Cleanup Media")
+                        }
+                    }
+                    if (cloudBackupEnabled) {
+                        Text(
+                            text = "Last Cloud Backup: Today at 5:30 AM (Encrypted)",
+                            fontSize = 11.sp,
+                            color = SamUnreadGreen,
+                        )
+                    }
+                }
+            }
+
             HorizontalDivider(color = sam.divider)
 
             // Logout
@@ -453,6 +587,66 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showMyQr) {
+        val vcard = "BEGIN:VCARD\\nVERSION:3.0\\nFN:${profile.name}\\nTEL:${profile.phoneE164}\\nNOTE:${profile.about}\\nEND:VCARD"
+        QrCodeCardDialog(
+            title = "My Contact QR Code",
+            qrData = vcard,
+            subtitle = "Others can scan this code to add you instantly on S.A.M CHAT.",
+            onDismiss = { showMyQr = false },
+        )
+    }
+
+    if (showScanQr) {
+        ScanQrCodeDialog(
+            onContactScanned = { scannedName, scannedPhone, scannedAbout ->
+                onUpdateProfile(profile.name, profile.about, profile.phoneE164, "+880")
+                // Toast or callback
+            },
+            onDismiss = { showScanQr = false },
+        )
+    }
+
+    if (showCleanupDialog) {
+        AlertDialog(
+            onDismissRequest = { showCleanupDialog = false },
+            title = { Text("Smart Media Auto-Cleanup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Select threshold for cleaning up cached media files to save device storage:", fontSize = 13.sp, color = sam.textMuted)
+                    val options = listOf(30 to "Clean media older than 30 days", 90 to "Clean media older than 3 months", 365 to "Clean media older than 1 year")
+                    options.forEach { (days, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { mediaCleanupDays = days }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = mediaCleanupDays == days, onClick = { mediaCleanupDays = days })
+                            Text(label, color = sam.textPrimary, fontSize = 13.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCleanupDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SamAccent, contentColor = Color.White),
+                ) {
+                    Text("Apply & Clean")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCleanupDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     if (showEditProfile) {

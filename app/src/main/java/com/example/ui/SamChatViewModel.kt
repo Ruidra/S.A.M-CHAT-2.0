@@ -382,19 +382,16 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
         _showArchivedChats.value = !_showArchivedChats.value
     }
 
-    fun login(name: String, handle: String) {
+    fun login(name: String, handle: String, phoneE164: String) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) {
             showToast("নাম লিখুন")
             return
         }
-        val normalizedPhone = when (val res = PhoneNumberUtils.normalizeToE164(handle)) {
-            is PhoneNormalizationResult.Valid -> res.e164
-            is PhoneNormalizationResult.Invalid -> ""
-        }
+        val cleanPhone = phoneE164.trim()
         viewModelScope.launch {
-            prefsRepo.saveLogin(cleanName, handle, normalizedPhone)
-            showToast("স্বাগতম, $cleanName")
+            prefsRepo.saveLogin(cleanName, handle, cleanPhone)
+            showToast("স্বাগতম, $cleanName — অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!")
         }
     }
 
