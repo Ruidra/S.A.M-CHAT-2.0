@@ -105,23 +105,80 @@ class ChatRepository(
         membersCount: Int = 0,
         communityId: String? = null,
         isAnnouncementChannel: Boolean = false,
+        participantPhonesCsv: String = "",
+        disappearingDurationHours: Int = 0,
     ): ChatEntity {
         val now = System.currentTimeMillis()
+        val count = when (type) {
+            ChatType.GROUP, ChatType.BROADCAST -> maxOf(2, membersCount)
+            else -> 0
+        }
         val chat = ChatEntity(
             id = newId(),
             name = name,
             type = type,
             unreadCount = 0,
             lastTimestamp = now,
-            membersCount = if (type == ChatType.GROUP) maxOf(2, membersCount) else 0,
+            membersCount = count,
             lastMessagePreview = "",
             lastMessageFromMe = false,
             lastMessageStatus = MessageStatus.READ,
+            disappearingDurationHours = disappearingDurationHours,
             communityId = communityId,
             isAnnouncementChannel = isAnnouncementChannel,
+            participantPhonesCsv = participantPhonesCsv,
         )
         chatDao.insertChat(chat)
         return chat
+    }
+
+    suspend fun deliverBroadcastCopies(
+        broadcastChat: ChatEntity,
+        type: String,
+        text: String,
+        imageUri: String? = null,
+        mediaUri: String? = null,
+        mediaMimeType: String? = null,
+        mediaName: String? = null,
+        mediaDurationSec: Int = 0,
+        status: String = MessageStatus.SENT,
+    ): Int {
+        if (broadcastChat.type != ChatType.BROADCAST) return 0
+        val phones = broadcastChat.participantPhonesCsv
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        var deliveredCount = 0
+        for (phone in phones) {
+            val contact = chatDao.getContactByPhone(phone)
+            val dmChat = openOrCreateDirectChat(
+                displayName = contact?.displayName ?: phone,
+                phoneE164 = phone,
+                remoteUserId = contact?.remoteUserId,
+                username = contact?.username,
+                avatarUrl = contact?.avatarUrl,
+                aboutText = contact?.aboutText,
+                isOnline = contact?.isOnline ?: false,
+                lastSeenText = contact?.lastSeenText,
+                isRegistered = contact?.isRegistered ?: false,
+            )
+            addMessage(
+                chatId = dmChat.id,
+                sender = MessageSender.ME,
+                type = type,
+                text = text,
+                imageUri = imageUri,
+                mediaUri = mediaUri,
+                mediaMimeType = mediaMimeType,
+                mediaName = mediaName,
+                mediaDurationSec = mediaDurationSec,
+                status = status,
+                senderLabel = "Broadcast",
+            )
+            deliveredCount++
+        }
+        return deliveredCount
     }
 
     suspend fun openOrCreateDirectChat(
@@ -134,6 +191,7 @@ class ChatRepository(
         isOnline: Boolean = false,
         lastSeenText: String? = null,
         isRegistered: Boolean = false,
+        defaultDisappearingHours: Int = 0,
     ): ChatEntity {
         val now = System.currentTimeMillis()
         val existing = remoteUserId?.let { chatDao.getChatByPeerUserId(it) }
@@ -171,6 +229,7 @@ class ChatRepository(
             lastMessageStatus = MessageStatus.READ,
             peerUserId = remoteUserId,
             peerPhoneE164 = phoneE164,
+            disappearingDurationHours = defaultDisappearingHours,
         )
         chatDao.insertChat(chat)
         return chat

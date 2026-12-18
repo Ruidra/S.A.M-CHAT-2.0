@@ -422,6 +422,8 @@ fun ChatInfoBottomSheet(
                 Text(text = chat.peerPhoneE164, fontSize = 14.sp, color = SamAccent)
             } else if (chat.type == ChatType.GROUP) {
                 Text(text = "Group • ${chat.membersCount} participants", fontSize = 13.sp, color = sam.textMuted)
+            } else if (chat.type == ChatType.BROADCAST) {
+                Text(text = "Broadcast list • ${chat.membersCount} recipients", fontSize = 13.sp, color = sam.textMuted)
             }
 
             if (chat.type == ChatType.DM || chat.type == ChatType.GROUP) {
@@ -624,13 +626,15 @@ fun VoiceMessageBubbleContent(
 ) {
     val sam = LocalSamColors.current
     val isThisPlaying = playbackState.playingMessageId == message.id && playbackState.isPlaying
-    val progress = if (playbackState.playingMessageId == message.id) playbackState.progress else 0f
+    val progress = if (playbackState.playingMessageId == message.id) playbackState.progress.coerceIn(0f, 1f) else 0f
     val shownSec = if (playbackState.playingMessageId == message.id && playbackState.isPlaying) {
         playbackState.positionSec
     } else {
         message.mediaDurationSec
     }
     val formattedDur = "${shownSec / 60}:${(shownSec % 60).toString().padStart(2, '0')}"
+    val waveformHeights = listOf(8, 14, 10, 18, 22, 12, 16, 20, 10, 15, 22, 17, 11, 19, 13, 21, 16, 9, 14, 18, 12, 15, 10, 8)
+    val activeBars = (progress * waveformHeights.size).toInt()
 
     Row(
         modifier = Modifier
@@ -649,16 +653,24 @@ fun VoiceMessageBubbleContent(
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            LinearProgressIndicator(
-                progress = { progress },
-                color = SamAccent,
-                trackColor = sam.divider,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+                    .height(24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+            ) {
+                waveformHeights.forEachIndexed { idx, barDp ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(barDp.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (idx < activeBars) SamAccent else sam.divider),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(3.dp))
             Text(text = "🎤 $formattedDur", fontSize = 11.sp, color = sam.textMuted)
         }
     }

@@ -75,6 +75,8 @@ data class UserPrefsState(
     val profile: UserProfile = UserProfile(),
     val themeMode: ThemeMode = ThemeMode.AUTO,
     val aiConfig: AiConfig = AiConfig(),
+    val readReceiptsEnabled: Boolean = true,
+    val defaultDisappearingHours: Int = 0,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -84,6 +86,8 @@ class UserPreferencesRepository(private val context: Context) {
         val USER_PHONE_E164 = stringPreferencesKey("user_phone_e164")
         val USER_ABOUT = stringPreferencesKey("user_about")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val READ_RECEIPTS_ENABLED = booleanPreferencesKey("read_receipts_enabled")
+        val DEFAULT_DISAPPEARING_HOURS = intPreferencesKey("default_disappearing_hours")
 
         val AI_PRIORITY_ORDER = stringPreferencesKey("ai_priority_order")
         val GEMINI_ENABLED = booleanPreferencesKey("gemini_enabled")
@@ -141,6 +145,8 @@ class UserPreferencesRepository(private val context: Context) {
                 totalCharsGenerated = prefs[Keys.AI_TOTAL_CHARS] ?: 0L,
                 lastLatencyMs = prefs[Keys.AI_LAST_LATENCY] ?: 0L,
             ),
+            readReceiptsEnabled = prefs[Keys.READ_RECEIPTS_ENABLED] ?: true,
+            defaultDisappearingHours = prefs[Keys.DEFAULT_DISAPPEARING_HOURS] ?: 0,
         )
     }
 
@@ -209,6 +215,18 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setReadReceiptsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.READ_RECEIPTS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setDefaultDisappearingHours(hours: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_DISAPPEARING_HOURS] = hours
         }
     }
 }

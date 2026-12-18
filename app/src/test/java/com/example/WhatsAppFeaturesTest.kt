@@ -2,10 +2,13 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +20,7 @@ import com.example.data.local.ChatEntity
 import com.example.data.local.ChatRepository
 import com.example.data.local.ChatType
 import com.example.data.local.CommunityEntity
+import com.example.data.local.ContactEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.MessagePayloadHelper
 import com.example.data.local.MessageSender
@@ -24,12 +28,18 @@ import com.example.data.local.MessageType
 import com.example.data.local.StatusEntity
 import com.example.data.local.UserProfile
 import com.example.data.local.WhatsAppTabsRepository
+import com.example.ui.ContactSyncUiState
+import com.example.ui.PhoneLookupUiState
 import com.example.ui.screens.ActiveCallOverlay
 import com.example.ui.screens.ActiveCallSession
 import com.example.ui.screens.CallsScreen
 import com.example.ui.screens.CommunitiesScreen
+import com.example.ui.screens.NewChatScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UpdatesScreen
 import com.example.ui.theme.SamChatTheme
+import com.example.ui.theme.ThemeMode
+import com.example.data.local.AiConfig
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -331,5 +341,111 @@ class WhatsAppFeaturesTest {
         composeTestRule.onNodeWithTag("active_call_overlay").assertIsDisplayed()
         composeTestRule.onNodeWithTag("end_call_button").performClick()
         assertTrue(endedCalled)
+    }
+
+    @Test
+    fun `broadcast list delivers copies to each recipient DM chat`() = runTest {
+        val c1 = ContactEntity(phoneE164 = "+8801711111111", displayName = "Tariq")
+        val c2 = ContactEntity(phoneE164 = "+8801822222222", displayName = "Sadia")
+        chatRepo.saveContact(c1)
+        chatRepo.saveContact(c2)
+
+        val broadcast = chatRepo.createChat(
+            name = "Eid Greetings",
+            type = ChatType.BROADCAST,
+            membersCount = 2,
+            participantPhonesCsv = "${c1.phoneE164},${c2.phoneE164}",
+        )
+        val count = chatRepo.deliverBroadcastCopies(
+            broadcastChat = broadcast,
+            type = MessageType.TEXT,
+            text = "Eid Mubarak!",
+        )
+        assertEquals(2, count)
+
+        val dm1 = db.chatDao().getChatByPeerPhone(c1.phoneE164)
+        val dm2 = db.chatDao().getChatByPeerPhone(c2.phoneE164)
+        assertNotNull(dm1)
+        assertNotNull(dm2)
+        assertEquals("Eid Mubarak!", chatRepo.getMessagesOnce(dm1!!.id).first().text)
+        assertEquals("Eid Mubarak!", chatRepo.getMessagesOnce(dm2!!.id).first().text)
+    }
+
+    @Test
+    fun `new chat screen opens broadcast dialog and selects contacts`() {
+        var createdBroadcastName = ""
+        var recipientCount = 0
+        val contacts = listOf(
+            ContactEntity(phoneE164 = "+8801711111111", displayName = "Tariq"),
+            ContactEntity(phoneE164 = "+8801822222222", displayName = "Sadia"),
+        )
+        composeTestRule.setContent {
+            SamChatTheme {
+                NewChatScreen(
+                    contacts = contacts,
+                    recentContacts = emptyList(),
+                    phoneLookupState = PhoneLookupUiState.Idle,
+                    contactSyncState = ContactSyncUiState.Idle,
+                    isSupabaseConfigured = false,
+                    onBack = {},
+                    onSearchPhone = { _, _ -> },
+                    onResetPhoneSearch = {},
+                    onMessageProfile = {},
+                    onMessageContact = {},
+                    onSaveNewContact = { _, _, _ -> },
+                    onCreateGroup = {},
+                    onSyncDeviceContacts = {},
+                    onCreateBroadcast = { name, recipients ->
+                        createdBroadcastName = name
+                        recipientCount = recipients.size
+                    },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("new_chat_lazy_list")
+            .performScrollToNode(hasTestTag("action_new_broadcast"))
+        composeTestRule.onNodeWithTag("action_new_broadcast").performClick()
+        composeTestRule.onNodeWithTag("broadcast_name_input").performTextInput("Friends")
+        composeTestRule.onNodeWithTag("broadcast_contact_+8801711111111").performClick()
+        composeTestRule.onNodeWithTag("broadcast_contact_+8801822222222").performClick()
+        composeTestRule.onNodeWithTag("confirm_create_broadcast_button").performClick()
+        assertEquals("Friends", createdBroadcastName)
+        assertEquals(2, recipientCount)
+    }
+
+    @Test
+    fun `settings screen toggles read receipts and opens default message timer`() {
+        var receiptsState = true
+        var selectedTimer = 0
+        composeTestRule.setContent {
+            SamChatTheme {
+                SettingsScreen(
+                    profile = UserProfile(id = "u1", name = "Sam"),
+                    themeMode = ThemeMode.AUTO,
+                    aiConfig = AiConfig(),
+                    isSupabaseConfigured = false,
+                    onBack = {},
+                    onOpenSamAi = {},
+                    onOpenAiSettings = {},
+                    onRevokeAiConsent = {},
+                    onUpdateProfile = { _, _, _, _ -> },
+                    onCycleTheme = {},
+                    onLogout = {},
+                    readReceiptsEnabled = receiptsState,
+                    defaultDisappearingHours = selectedTimer,
+                    onToggleReadReceipts = { receiptsState = it },
+                    onSetDefaultDisappearingHours = { selectedTimer = it },
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("read_receipts_switch").performScrollTo().performClick()
+        assertFalse(receiptsState)
+
+        composeTestRule.onNodeWithTag("default_timer_row").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("24 hours").performClick()
+        composeTestRule.onNodeWithText("Apply").performClick()
+        assertEquals(24, selectedTimer)
     }
 }

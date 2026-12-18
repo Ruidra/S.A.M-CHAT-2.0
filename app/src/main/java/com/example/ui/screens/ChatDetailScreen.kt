@@ -13,10 +13,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -88,15 +92,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -104,12 +112,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.data.ai.AiMessageAction
 import com.example.data.ai.AiProviderId
@@ -237,6 +248,7 @@ fun ChatDetailScreen(
     }
 
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val isAiBusy = (aiState as? AiChatUiState.Loading)?.chatId == chat.id ||
         (aiState as? AiChatUiState.Streaming)?.chatId == chat.id
@@ -405,9 +417,10 @@ fun ChatDetailScreen(
                                 isAiBusy -> stringResource(R.string.status_typing)
                                 chat.type == ChatType.AI -> stringResource(R.string.status_gemini_assistant)
                                 chat.type == ChatType.SELF -> "Message yourself • Personal Notes"
+                                chat.type == ChatType.BROADCAST -> "${chat.membersCount} recipients • Broadcast list"
                                 chat.type == ChatType.GROUP -> "${chat.membersCount} members"
                                 !chat.peerPhoneE164.isNullOrBlank() -> chat.peerPhoneE164
-                                else -> stringResource(R.string.status_online)
+                                else -> "tap here for contact info"
                             }
                             Text(
                                 text = statusText,
@@ -542,6 +555,15 @@ fun ChatDetailScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
+                        if (inChatSearchQuery.isNotBlank()) {
+                            Text(
+                                text = "${displayedMessages.size} found",
+                                fontSize = 12.sp,
+                                color = SamAccent,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 isSearchOpen = false
@@ -600,6 +622,13 @@ fun ChatDetailScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    if (chat.type == ChatType.BROADCAST) {
+                        item(key = "broadcast_notice") {
+                            DaySeparatorChip(
+                                label = "BROADCAST LIST • MESSAGES SENT TO ${chat.membersCount} RECIPIENTS INDIVIDUALLY"
+                            )
+                        }
+                    }
                     itemsIndexed(displayedMessages, key = { _, msg -> msg.id }) { index, msg ->
                         val prevDay = if (index > 0) dayKey(displayedMessages[index - 1].timestamp) else null
                         val currentDay = dayKey(msg.timestamp)
@@ -616,6 +645,15 @@ fun ChatDetailScreen(
                             onVotePollOption = onVotePollOption,
                             onOpenSharedContactChat = onOpenSharedContactChat,
                             onShowToast = onShowToast,
+                            onSwipeReply = { onStartReply(msg) },
+                            onReplyQuoteClick = { targetId ->
+                                val targetIdx = displayedMessages.indexOfFirst { it.id == targetId }
+                                if (targetIdx >= 0) {
+                                    coroutineScope.launch {
+                                        listState.animateScrollToItem(targetIdx)
+                                    }
+                                }
+                            },
                             onOpenActions = { selectedMessage = msg },
                         )
                     }
@@ -1470,6 +1508,8 @@ private fun MessageBubbleRow(
     onVotePollOption: (String, String) -> Unit,
     onOpenSharedContactChat: (String, String) -> Unit,
     onShowToast: (String) -> Unit,
+    onSwipeReply: () -> Unit,
+    onReplyQuoteClick: (String) -> Unit,
     onOpenActions: () -> Unit,
 ) {
     val sam = LocalSamColors.current
@@ -1486,70 +1526,137 @@ private fun MessageBubbleRow(
         RoundedCornerShape(topStart = 2.dp, topEnd = 12.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
-    ) {
-        Surface(
-            shape = bubbleShape,
-            color = if (isOutgoing) sam.bubbleOut else sam.bubbleIn,
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .widthIn(min = 80.dp, max = 310.dp)
-                .padding(vertical = 1.dp)
-                .combinedClickable(
-                    onClick = {
-                        if (message.type == MessageType.IMAGE && !message.imageUri.isNullOrBlank()) {
-                            onImageClick(message.imageUri)
-                        } else {
-                            onOpenActions()
+    val density = LocalDensity.current
+    val maxSwipePx = with(density) { 64.dp.toPx() }
+    val triggerSwipePx = with(density) { 42.dp.toPx() }
+    val swipeOffset = remember(message.id) { Animatable(0f) }
+    val coroutineScope = rememberCoroutineScope()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(message.id, message.isDeletedForEveryone) {
+                if (message.isDeletedForEveryone) return@pointerInput
+                var triggered = false
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { _, dragAmount ->
+                        val next = (swipeOffset.value + dragAmount).coerceIn(0f, maxSwipePx)
+                        if (next >= triggerSwipePx) {
+                            triggered = true
+                        }
+                        coroutineScope.launch {
+                            swipeOffset.snapTo(next)
                         }
                     },
-                    onLongClick = onOpenActions,
-                ),
-        ) {
-            Column(
-                modifier = Modifier.padding(
-                    start = 9.dp,
-                    end = 9.dp,
-                    top = 6.dp,
-                    bottom = 5.dp,
-                ),
+                    onDragEnd = {
+                        if (triggered) {
+                            onSwipeReply()
+                        }
+                        triggered = false
+                        coroutineScope.launch {
+                            swipeOffset.animateTo(0f, animationSpec = spring())
+                        }
+                    },
+                    onDragCancel = {
+                        triggered = false
+                        coroutineScope.launch {
+                            swipeOffset.animateTo(0f, animationSpec = spring())
+                        }
+                    },
+                )
+            },
+    ) {
+        val replyRevealFraction = (swipeOffset.value / triggerSwipePx).coerceIn(0f, 1f)
+        if (replyRevealFraction > 0.05f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 6.dp)
+                    .size(34.dp)
+                    .alpha(replyRevealFraction)
+                    .clip(CircleShape)
+                    .background(sam.panelSecondary),
+                contentAlignment = Alignment.Center,
             ) {
-                if (!message.replyToText.isNullOrBlank() && !message.isDeletedForEveryone) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = sam.panelSecondary.copy(alpha = 0.7f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 5.dp),
-                    ) {
-                        Row(modifier = Modifier.padding(6.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .height(28.dp)
-                                    .background(SamAccent, RoundedCornerShape(2.dp)),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Column {
-                                Text(
-                                    text = message.replyToSender ?: "Reply",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SamAccent,
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Reply,
+                    contentDescription = "Swipe to reply",
+                    tint = SamAccent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(swipeOffset.value.roundToInt(), 0) },
+            horizontalAlignment = if (isOutgoing) Alignment.End else Alignment.Start,
+        ) {
+            Surface(
+                shape = bubbleShape,
+                color = if (isOutgoing) sam.bubbleOut else sam.bubbleIn,
+                shadowElevation = 1.dp,
+                modifier = Modifier
+                    .widthIn(min = 80.dp, max = 310.dp)
+                    .padding(vertical = 1.dp)
+                    .combinedClickable(
+                        onClick = {
+                            if (message.type == MessageType.IMAGE && !message.imageUri.isNullOrBlank()) {
+                                onImageClick(message.imageUri)
+                            } else {
+                                onOpenActions()
+                            }
+                        },
+                        onLongClick = onOpenActions,
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(
+                        start = 9.dp,
+                        end = 9.dp,
+                        top = 6.dp,
+                        bottom = 5.dp,
+                    ),
+                ) {
+                    if (!message.replyToText.isNullOrBlank() && !message.isDeletedForEveryone) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = sam.panelSecondary.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 5.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !message.replyToMessageId.isNullOrBlank()) {
+                                    message.replyToMessageId?.let(onReplyQuoteClick)
+                                },
+                        ) {
+                            Row(modifier = Modifier.padding(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(28.dp)
+                                        .background(SamAccent, RoundedCornerShape(2.dp)),
                                 )
-                                Text(
-                                    text = message.replyToText,
-                                    fontSize = 12.sp,
-                                    color = sam.textMuted,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Column {
+                                    Text(
+                                        text = message.replyToSender ?: "Reply",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = SamAccent,
+                                    )
+                                    Text(
+                                        text = message.replyToText,
+                                        fontSize = 12.sp,
+                                        color = sam.textMuted,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
                 if (message.isDeletedForEveryone) {
                     Text(
@@ -1689,6 +1796,7 @@ private fun MessageBubbleRow(
                 )
             }
         }
+    }
     }
 }
 

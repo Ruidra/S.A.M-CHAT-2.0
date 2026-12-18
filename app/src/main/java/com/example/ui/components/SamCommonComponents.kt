@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Group
@@ -105,6 +106,12 @@ fun SamAvatar(
             when (chatType) {
                 ChatType.GROUP -> Icon(
                     imageVector = Icons.Filled.Group,
+                    contentDescription = name,
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.54f),
+                )
+                ChatType.BROADCAST -> Icon(
+                    imageVector = Icons.Filled.Campaign,
                     contentDescription = name,
                     tint = Color.White,
                     modifier = Modifier.size(size * 0.54f),

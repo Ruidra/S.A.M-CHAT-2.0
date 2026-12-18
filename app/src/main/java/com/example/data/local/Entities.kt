@@ -9,6 +9,7 @@ object ChatType {
     const val AI = "ai"
     const val DM = "dm"
     const val GROUP = "group"
+    const val BROADCAST = "broadcast"
     const val SELF = "self"
 }
 
@@ -62,6 +63,7 @@ data class ChatEntity(
     val disappearingDurationHours: Int = 0,
     val communityId: String? = null,
     val isAnnouncementChannel: Boolean = false,
+    val participantPhonesCsv: String = "",
 )
 
 @Entity(

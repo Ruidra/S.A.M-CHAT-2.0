@@ -37,6 +37,8 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -152,6 +154,9 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
     val voiceRecordingState by viewModel.voiceRecordingState.collectAsStateWithLifecycle()
     val voicePlaybackState by viewModel.voicePlaybackState.collectAsStateWithLifecycle()
 
+    val totalUnreadChats = allChats.filter { !it.isArchived }.sumOf { it.unreadCount }
+    val unviewedUpdatesCount = statuses.count { !it.isMine && !it.isViewed }
+
     LaunchedEffect(toastMessage) {
         if (toastMessage != null) {
             delay(2200L)
@@ -195,7 +200,14 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                             viewModel.closeSettingsScreen()
                                             viewModel.selectMainTab(tab)
                                         },
-                                        icon = { NavTabIcon(tab, selected) },
+                                        icon = {
+                                            NavTabIcon(
+                                                tab = tab,
+                                                selected = selected,
+                                                unreadChatsCount = totalUnreadChats,
+                                                unviewedUpdatesCount = unviewedUpdatesCount,
+                                            )
+                                        },
                                         label = { Text(tabLabel(tab), fontSize = 11.sp, maxLines = 1) },
                                         colors = NavigationRailItemDefaults.colors(
                                             selectedIconColor = sam.chipActiveText,
@@ -269,6 +281,10 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                             },
                                             onCycleTheme = { viewModel.cycleTheme() },
                                             onLogout = { viewModel.logout() },
+                                            readReceiptsEnabled = userPrefs.readReceiptsEnabled,
+                                            defaultDisappearingHours = userPrefs.defaultDisappearingHours,
+                                            onToggleReadReceipts = { viewModel.setReadReceiptsEnabled(it) },
+                                            onSetDefaultDisappearingHours = { viewModel.setDefaultDisappearingHours(it) },
                                         )
                                         isNewChatOpen -> NewChatScreen(
                                             contacts = contacts,
@@ -284,6 +300,8 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                             onSaveNewContact = { n, p, cc -> viewModel.saveNewContact(n, p, cc) },
                                             onCreateGroup = { g -> viewModel.createNewChat(g, isGroup = true) },
                                             onSyncDeviceContacts = { viewModel.syncDeviceContacts() },
+                                            onCreateGroupWithMembers = { g, m -> viewModel.createGroupWithMembers(g, m) },
+                                            onCreateBroadcast = { b, r -> viewModel.createBroadcastList(b, r) },
                                         )
                                         else -> when (selectedTab) {
                                             MainNavTab.CHATS -> ChatListScreen(
@@ -309,6 +327,9 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                                 onLogout = { viewModel.logout() },
                                                 starredMessages = starredMessages,
                                                 onOpenStarredChat = { viewModel.openChatAndCloseSubscreens(it) },
+                                                onCreateCameraUri = { viewModel.createCameraCaptureUri() },
+                                                onQuickPhotoStatus = { uri -> viewModel.postImageStatus(uri, "") },
+                                                onShowToast = { viewModel.showToast(it) },
                                             )
                                             MainNavTab.UPDATES -> UpdatesScreen(
                                                 profile = userPrefs.profile,
@@ -550,6 +571,10 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                         },
                                         onCycleTheme = { viewModel.cycleTheme() },
                                         onLogout = { viewModel.logout() },
+                                        readReceiptsEnabled = userPrefs.readReceiptsEnabled,
+                                        defaultDisappearingHours = userPrefs.defaultDisappearingHours,
+                                        onToggleReadReceipts = { viewModel.setReadReceiptsEnabled(it) },
+                                        onSetDefaultDisappearingHours = { viewModel.setDefaultDisappearingHours(it) },
                                     )
                                 }
                                 MobilePaneState.NEW_CHAT -> {
@@ -567,6 +592,8 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                         onSaveNewContact = { n, p, cc -> viewModel.saveNewContact(n, p, cc) },
                                         onCreateGroup = { g -> viewModel.createNewChat(g, isGroup = true) },
                                         onSyncDeviceContacts = { viewModel.syncDeviceContacts() },
+                                        onCreateGroupWithMembers = { g, m -> viewModel.createGroupWithMembers(g, m) },
+                                        onCreateBroadcast = { b, r -> viewModel.createBroadcastList(b, r) },
                                     )
                                 }
                                 MobilePaneState.HOME_TABS -> {
@@ -600,6 +627,9 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                                     onLogout = { viewModel.logout() },
                                                     starredMessages = starredMessages,
                                                     onOpenStarredChat = { viewModel.openChatAndCloseSubscreens(it) },
+                                                    onCreateCameraUri = { viewModel.createCameraCaptureUri() },
+                                                    onQuickPhotoStatus = { uri -> viewModel.postImageStatus(uri, "") },
+                                                    onShowToast = { viewModel.showToast(it) },
                                                 )
                                                 MainNavTab.UPDATES -> UpdatesScreen(
                                                     profile = userPrefs.profile,
@@ -657,7 +687,14 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                                 NavigationBarItem(
                                                     selected = selected,
                                                     onClick = { viewModel.selectMainTab(tab) },
-                                                    icon = { NavTabIcon(tab, selected) },
+                                                    icon = {
+                                                        NavTabIcon(
+                                                            tab = tab,
+                                                            selected = selected,
+                                                            unreadChatsCount = totalUnreadChats,
+                                                            unviewedUpdatesCount = unviewedUpdatesCount,
+                                                        )
+                                                    },
                                                     label = {
                                                         Text(
                                                             text = tabLabel(tab),
@@ -727,7 +764,13 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
 }
 
 @Composable
-private fun NavTabIcon(tab: MainNavTab, selected: Boolean) {
+private fun NavTabIcon(
+    tab: MainNavTab,
+    selected: Boolean,
+    unreadChatsCount: Int = 0,
+    unviewedUpdatesCount: Int = 0,
+) {
+    val sam = LocalSamColors.current
     val icon = when (tab) {
         MainNavTab.CHATS -> if (selected) Icons.AutoMirrored.Filled.Chat else Icons.AutoMirrored.Outlined.Chat
         MainNavTab.UPDATES -> if (selected) Icons.Filled.Update else Icons.Outlined.Update
@@ -735,7 +778,36 @@ private fun NavTabIcon(tab: MainNavTab, selected: Boolean) {
         MainNavTab.CALLS -> if (selected) Icons.Filled.Call else Icons.Outlined.Call
         MainNavTab.SAM_AI -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
     }
-    Icon(imageVector = icon, contentDescription = tabLabel(tab))
+    when {
+        tab == MainNavTab.CHATS && unreadChatsCount > 0 -> {
+            BadgedBox(
+                badge = {
+                    Badge(
+                        containerColor = sam.unreadBadge,
+                        contentColor = Color.White,
+                    ) {
+                        Text(
+                            text = if (unreadChatsCount > 99) "99+" else unreadChatsCount.toString(),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                },
+            ) {
+                Icon(imageVector = icon, contentDescription = tabLabel(tab))
+            }
+        }
+        tab == MainNavTab.UPDATES && unviewedUpdatesCount > 0 -> {
+            BadgedBox(
+                badge = {
+                    Badge(containerColor = sam.unreadBadge)
+                },
+            ) {
+                Icon(imageVector = icon, contentDescription = tabLabel(tab))
+            }
+        }
+        else -> Icon(imageVector = icon, contentDescription = tabLabel(tab))
+    }
 }
 
 private fun tabLabel(tab: MainNavTab): String = when (tab) {

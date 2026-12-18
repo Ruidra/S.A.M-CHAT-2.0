@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.GroupAdd
@@ -42,6 +43,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -54,8 +57,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,6 +111,8 @@ fun NewChatScreen(
     onSaveNewContact: (name: String, rawPhone: String, countryCode: String) -> Unit,
     onCreateGroup: (name: String) -> Unit,
     onSyncDeviceContacts: () -> Unit,
+    onCreateGroupWithMembers: ((name: String, members: List<ContactEntity>) -> Unit)? = null,
+    onCreateBroadcast: (name: String, recipients: List<ContactEntity>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val sam = LocalSamColors.current
@@ -115,6 +124,7 @@ fun NewChatScreen(
     var contactFilter by rememberSaveable { mutableStateOf("") }
     var showNewContactDialog by rememberSaveable { mutableStateOf(false) }
     var showNewGroupDialog by rememberSaveable { mutableStateOf(false) }
+    var showNewBroadcastDialog by rememberSaveable { mutableStateOf(false) }
     var showContactsRationale by rememberSaveable { mutableStateOf(false) }
     var permissionDeclined by rememberSaveable { mutableStateOf(false) }
     var previewProfile by remember { mutableStateOf<DiscoveredProfile?>(null) }
@@ -222,7 +232,8 @@ fun NewChatScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .testTag("new_chat_lazy_list"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -377,9 +388,16 @@ fun NewChatScreen(
                     ActionTile(
                         icon = Icons.Filled.GroupAdd,
                         title = "New group",
-                        subtitle = "Create a group conversation",
+                        subtitle = "Select members and start a group chat",
                         onClick = { showNewGroupDialog = true },
                         testTag = "action_new_group",
+                    )
+                    ActionTile(
+                        icon = Icons.Filled.Campaign,
+                        title = "New broadcast",
+                        subtitle = "Send a message to multiple contacts at once",
+                        onClick = { showNewBroadcastDialog = true },
+                        testTag = "action_new_broadcast",
                     )
                     ActionTile(
                         icon = Icons.Filled.Share,
@@ -610,10 +628,27 @@ fun NewChatScreen(
 
     if (showNewGroupDialog) {
         NewGroupQuickDialog(
+            contacts = contacts,
             onDismiss = { showNewGroupDialog = false },
-            onCreate = { name ->
+            onCreate = { name, selectedMembers ->
                 showNewGroupDialog = false
-                onCreateGroup(name)
+                val handler = onCreateGroupWithMembers
+                if (handler != null) {
+                    handler(name, selectedMembers)
+                } else {
+                    onCreateGroup(name)
+                }
+            },
+        )
+    }
+
+    if (showNewBroadcastDialog) {
+        NewBroadcastDialog(
+            contacts = contacts,
+            onDismiss = { showNewBroadcastDialog = false },
+            onCreate = { name, recipients ->
+                showNewBroadcastDialog = false
+                onCreateBroadcast(name, recipients)
             },
         )
     }
@@ -997,27 +1032,182 @@ private fun NewContactDialog(
 
 @Composable
 private fun NewGroupQuickDialog(
+    contacts: List<ContactEntity>,
     onDismiss: () -> Unit,
-    onCreate: (name: String) -> Unit,
+    onCreate: (name: String, selectedMembers: List<ContactEntity>) -> Unit,
 ) {
+    val sam = LocalSamColors.current
     var name by rememberSaveable { mutableStateOf("") }
+    val selectedPhones = remember { mutableStateListOf<String>() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New group") },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { if (it.length <= 30) name = it },
-                label = { Text("Group name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 30) name = it },
+                    label = { Text("Group name") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("new_group_name_input"),
+                )
+                if (contacts.isNotEmpty()) {
+                    Text(
+                        text = "Add participants (${selectedPhones.size} selected)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = sam.textMuted,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        contacts.forEach { contact ->
+                            val isChecked = selectedPhones.contains(contact.phoneE164)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (isChecked) selectedPhones.remove(contact.phoneE164)
+                                        else selectedPhones.add(contact.phoneE164)
+                                    }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("group_contact_${contact.phoneE164}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = {
+                                        if (isChecked) selectedPhones.remove(contact.phoneE164)
+                                        else selectedPhones.add(contact.phoneE164)
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = SamAccent),
+                                )
+                                SamAvatar(name = contact.displayName, size = 32.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(contact.displayName, fontSize = 14.sp, color = sam.textPrimary)
+                                    Text(contact.phoneE164, fontSize = 11.sp, color = sam.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         },
         confirmButton = {
             Button(
-                onClick = { onCreate(name) },
+                onClick = {
+                    val chosen = contacts.filter { selectedPhones.contains(it.phoneE164) }
+                    onCreate(name, chosen)
+                },
+                enabled = name.trim().isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = SamAccentDark, contentColor = Color.White),
+                modifier = Modifier.testTag("confirm_create_group_button"),
+            ) {
+                Text(stringResource(R.string.action_create))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun NewBroadcastDialog(
+    contacts: List<ContactEntity>,
+    onDismiss: () -> Unit,
+    onCreate: (name: String, recipients: List<ContactEntity>) -> Unit,
+) {
+    val sam = LocalSamColors.current
+    var name by rememberSaveable { mutableStateOf("") }
+    val selectedPhones = remember { mutableStateListOf<String>() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New broadcast list") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 30) name = it },
+                    label = { Text("Broadcast name (optional)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("broadcast_name_input"),
+                )
+                Text(
+                    text = "Select at least 2 contacts (${selectedPhones.size} selected)",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selectedPhones.size >= 2) SamAccent else sam.textMuted,
+                )
+                if (contacts.isEmpty()) {
+                    Text(
+                        text = "Save at least 2 contacts using 'New contact' or 'Search by phone number' first.",
+                        fontSize = 13.sp,
+                        color = sam.textMuted,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        contacts.forEach { contact ->
+                            val isChecked = selectedPhones.contains(contact.phoneE164)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (isChecked) selectedPhones.remove(contact.phoneE164)
+                                        else selectedPhones.add(contact.phoneE164)
+                                    }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("broadcast_contact_${contact.phoneE164}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = {
+                                        if (isChecked) selectedPhones.remove(contact.phoneE164)
+                                        else selectedPhones.add(contact.phoneE164)
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = SamAccent),
+                                )
+                                SamAvatar(name = contact.displayName, size = 32.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(contact.displayName, fontSize = 14.sp, color = sam.textPrimary)
+                                    Text(contact.phoneE164, fontSize = 11.sp, color = sam.textMuted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val chosen = contacts.filter { selectedPhones.contains(it.phoneE164) }
+                    onCreate(name, chosen)
+                },
+                enabled = selectedPhones.size >= 2,
+                colors = ButtonDefaults.buttonColors(containerColor = SamAccent, contentColor = Color.White),
+                modifier = Modifier.testTag("confirm_create_broadcast_button"),
             ) {
                 Text(stringResource(R.string.action_create))
             }

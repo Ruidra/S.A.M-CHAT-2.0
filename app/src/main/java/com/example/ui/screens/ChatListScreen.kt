@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -84,6 +88,7 @@ import com.example.data.local.UserProfile
 import com.example.ui.ChatFilter
 import com.example.ui.components.MessageStatusTicks
 import com.example.ui.components.SamAvatar
+import com.example.ui.components.SamLogoMark
 import com.example.ui.components.StarredMessagesDialog
 import com.example.ui.components.formatChatListTime
 import com.example.ui.theme.LocalSamColors
@@ -115,6 +120,9 @@ fun ChatListScreen(
     onLogout: () -> Unit,
     starredMessages: List<MessageEntity> = emptyList(),
     onOpenStarredChat: (String) -> Unit = {},
+    onCreateCameraUri: () -> Uri? = { null },
+    onQuickPhotoStatus: (Uri) -> Unit = {},
+    onShowToast: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sam = LocalSamColors.current
@@ -122,6 +130,17 @@ fun ChatListScreen(
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
     var showStarredDialog by rememberSaveable { mutableStateOf(false) }
     var actionTargetChat by remember { mutableStateOf<ChatEntity?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val quickCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (success && uri != null) {
+            onQuickPhotoStatus(uri)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -153,6 +172,15 @@ fun ChatListScreen(
                 menuExpanded = showOverflowMenu,
                 starredCount = starredMessages.size,
                 onToggleMenu = { showOverflowMenu = it },
+                onQuickCamera = {
+                    val uri = onCreateCameraUri()
+                    if (uri != null) {
+                        pendingCameraUri = uri
+                        quickCameraLauncher.launch(uri)
+                    } else {
+                        onShowToast("Camera unavailable")
+                    }
+                },
                 onCycleTheme = onCycleTheme,
                 onOpenNewChat = onOpenNewChatScreen,
                 onOpenStarred = { showStarredDialog = true },
@@ -373,6 +401,7 @@ private fun SidebarHeader(
     menuExpanded: Boolean,
     starredCount: Int,
     onToggleMenu: (Boolean) -> Unit,
+    onQuickCamera: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenNewChat: () -> Unit,
     onOpenStarred: () -> Unit,
@@ -389,24 +418,42 @@ private fun SidebarHeader(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .fillMaxWidth()
                 .height(64.dp)
-                .padding(horizontal = 16.dp),
+                .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SamAvatar(name = profile.name.ifBlank { "User" }, size = 40.dp)
-            Spacer(modifier = Modifier.width(12.dp))
+            SamLogoMark(size = 32.dp, cornerRadius = 9.dp)
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = profile.name.ifBlank { stringResource(R.string.app_name) },
+                    text = stringResource(R.string.app_name),
                     color = sam.topBarContent,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val subtitle = if (profile.name.isNotBlank()) {
+                    "${profile.name} • ${stringResource(R.string.status_online)}"
+                } else {
+                    stringResource(R.string.status_online)
+                }
                 Text(
-                    text = stringResource(R.string.status_online),
+                    text = subtitle,
                     color = sam.topBarSubContent,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            IconButton(
+                onClick = onQuickCamera,
+                modifier = Modifier.testTag("header_camera_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoCamera,
+                    contentDescription = "Camera status",
+                    tint = sam.topBarContent,
                 )
             }
 
@@ -452,6 +499,13 @@ private fun SidebarHeader(
                     expanded = menuExpanded,
                     onDismissRequest = { onToggleMenu(false) },
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("New group & broadcast") },
+                        onClick = {
+                            onToggleMenu(false)
+                            onOpenNewChat()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.menu_new_chat)) },
                         onClick = {
@@ -679,6 +733,20 @@ private fun ConversationListItem(
                         ) {
                             Text(
                                 text = "Notes",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = sam.chipActiveText,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    } else if (chat.type == ChatType.BROADCAST) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = sam.chipActiveBg,
+                        ) {
+                            Text(
+                                text = "Broadcast",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = sam.chipActiveText,

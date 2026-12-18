@@ -452,6 +452,26 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun setReadReceiptsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setReadReceiptsEnabled(enabled)
+            showToast(if (enabled) "Read receipts enabled" else "Read receipts turned off")
+        }
+    }
+
+    fun setDefaultDisappearingHours(hours: Int) {
+        viewModelScope.launch {
+            prefsRepo.setDefaultDisappearingHours(hours)
+            val label = when (hours) {
+                24 -> "24 hours"
+                168 -> "7 days"
+                2160 -> "90 days"
+                else -> "Off"
+            }
+            showToast("Default message timer: $label")
+        }
+    }
+
     fun setFilter(filter: ChatFilter) {
         _filter.value = filter
     }
@@ -905,6 +925,7 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 isOnline = profile.isOnline,
                 lastSeenText = profile.lastSeen,
                 isRegistered = true,
+                defaultDisappearingHours = userPrefs.value.defaultDisappearingHours,
             )
             selectChat(chat.id)
         }
@@ -922,6 +943,7 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 isOnline = contact.isOnline,
                 lastSeenText = contact.lastSeenText,
                 isRegistered = contact.isRegistered,
+                defaultDisappearingHours = userPrefs.value.defaultDisappearingHours,
             )
             selectChat(chat.id)
         }
@@ -1030,9 +1052,73 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             val type = if (isGroup) ChatType.GROUP else ChatType.DM
-            val created = chatRepo.createChat(cleanName, type, membersCount)
+            val created = chatRepo.createChat(
+                name = cleanName,
+                type = type,
+                membersCount = membersCount,
+                disappearingDurationHours = userPrefs.value.defaultDisappearingHours,
+            )
             selectChat(created.id)
             showToast("নতুন চ্যাট তৈরি হয়েছে")
+        }
+    }
+
+    fun createGroupWithMembers(name: String, members: List<ContactEntity>) {
+        val cleanName = name.trim().replace(Regex("\\s+"), " ")
+        if (cleanName.isEmpty()) {
+            showToast("গ্রুপের নাম লিখুন")
+            return
+        }
+        viewModelScope.launch {
+            val phonesCsv = members.map { it.phoneE164 }.distinct().joinToString(",")
+            val count = if (members.isNotEmpty()) members.size + 1 else 4
+            val created = chatRepo.createChat(
+                name = cleanName,
+                type = ChatType.GROUP,
+                membersCount = count,
+                participantPhonesCsv = phonesCsv,
+                disappearingDurationHours = userPrefs.value.defaultDisappearingHours,
+            )
+            if (members.isNotEmpty()) {
+                val names = members.take(3).joinToString(", ") { it.displayName }
+                val suffix = if (members.size > 3) " +${members.size - 3} more" else ""
+                chatRepo.addMessage(
+                    chatId = created.id,
+                    sender = MessageSender.SYSTEM,
+                    type = MessageType.SYSTEM,
+                    text = "You created group \"$cleanName\" with $names$suffix",
+                    status = MessageStatus.READ,
+                )
+            }
+            selectChat(created.id)
+            showToast("Group \"$cleanName\" created")
+        }
+    }
+
+    fun createBroadcastList(rawName: String, recipients: List<ContactEntity>) {
+        if (recipients.size < 2) {
+            showToast("Broadcast লিস্টের জন্য কমপক্ষে ২ জন কনট্যাক্ট সিলেক্ট করুন")
+            return
+        }
+        val cleanName = rawName.trim().replace(Regex("\\s+"), " ")
+            .ifEmpty { "Broadcast (${recipients.size})" }
+        viewModelScope.launch {
+            val phonesCsv = recipients.map { it.phoneE164 }.distinct().joinToString(",")
+            val created = chatRepo.createChat(
+                name = cleanName,
+                type = ChatType.BROADCAST,
+                membersCount = recipients.size,
+                participantPhonesCsv = phonesCsv,
+            )
+            chatRepo.addMessage(
+                chatId = created.id,
+                sender = MessageSender.SYSTEM,
+                type = MessageType.SYSTEM,
+                text = "You created a broadcast list with ${recipients.size} recipients",
+                status = MessageStatus.READ,
+            )
+            selectChat(created.id)
+            showToast("Broadcast list created")
         }
     }
 
@@ -1091,11 +1177,22 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 replyTo = replyTarget,
             )
 
+            if (chat.type == ChatType.BROADCAST) {
+                chatRepo.deliverBroadcastCopies(
+                    broadcastChat = chat,
+                    type = MessageType.TEXT,
+                    text = text,
+                    status = MessageStatus.SENT,
+                )
+            }
+
             launch {
                 delay(400L)
                 chatRepo.updateMessageStatus(chat.id, sentMsg.id, MessageStatus.DELIVERED)
-                delay(650L)
-                chatRepo.updateMessageStatus(chat.id, sentMsg.id, MessageStatus.READ)
+                if (userPrefs.value.readReceiptsEnabled) {
+                    delay(650L)
+                    chatRepo.updateMessageStatus(chat.id, sentMsg.id, MessageStatus.READ)
+                }
             }
 
             if (chat.type == ChatType.AI) {
@@ -1133,11 +1230,23 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                     replyTo = replyTarget,
                 )
 
+                if (chat.type == ChatType.BROADCAST) {
+                    chatRepo.deliverBroadcastCopies(
+                        broadcastChat = chat,
+                        type = MessageType.IMAGE,
+                        text = cleanCaption,
+                        imageUri = savedUri,
+                        status = MessageStatus.SENT,
+                    )
+                }
+
                 launch {
                     delay(450L)
                     chatRepo.updateMessageStatus(chat.id, sentMsg.id, MessageStatus.DELIVERED)
-                    delay(650L)
-                    chatRepo.updateMessageStatus(chat.id, sentMsg.id, MessageStatus.READ)
+                    if (userPrefs.value.readReceiptsEnabled) {
+                        delay(650L)
+                        chatRepo.updateMessageStatus(chat.id, sentMsg.id, MessageStatus.READ)
+                    }
                 }
 
                 if (chat.type == ChatType.AI) {
@@ -1370,8 +1479,10 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 launch {
                     delay(400L)
                     chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.DELIVERED)
-                    delay(600L)
-                    chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                    if (userPrefs.value.readReceiptsEnabled) {
+                        delay(600L)
+                        chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to attach document", e)
@@ -1398,7 +1509,11 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
             )
             launch {
                 delay(400L)
-                chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                chatRepo.updateMessageStatus(
+                    chat.id,
+                    msg.id,
+                    if (userPrefs.value.readReceiptsEnabled) MessageStatus.READ else MessageStatus.DELIVERED,
+                )
             }
         }
     }
@@ -1430,7 +1545,11 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
             )
             launch {
                 delay(400L)
-                chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                chatRepo.updateMessageStatus(
+                    chat.id,
+                    msg.id,
+                    if (userPrefs.value.readReceiptsEnabled) MessageStatus.READ else MessageStatus.DELIVERED,
+                )
             }
         }
     }
@@ -1445,6 +1564,7 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 displayName = name,
                 phoneE164 = normalized,
                 remoteUserId = null,
+                defaultDisappearingHours = userPrefs.value.defaultDisappearingHours,
             )
             selectChat(target.id)
         }
@@ -1463,7 +1583,11 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
             )
             launch {
                 delay(400L)
-                chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                chatRepo.updateMessageStatus(
+                    chat.id,
+                    msg.id,
+                    if (userPrefs.value.readReceiptsEnabled) MessageStatus.READ else MessageStatus.DELIVERED,
+                )
             }
         }
     }
@@ -1491,11 +1615,24 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 mediaDurationSec = durationSec,
                 status = MessageStatus.SENT,
             )
+            if (chat.type == ChatType.BROADCAST) {
+                chatRepo.deliverBroadcastCopies(
+                    broadcastChat = chat,
+                    type = MessageType.VOICE,
+                    text = "Voice note (${durationSec}s)",
+                    mediaUri = uriStr,
+                    mediaMimeType = "audio/mp4",
+                    mediaDurationSec = durationSec,
+                    status = MessageStatus.SENT,
+                )
+            }
             launch {
                 delay(400L)
                 chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.DELIVERED)
-                delay(600L)
-                chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                if (userPrefs.value.readReceiptsEnabled) {
+                    delay(600L)
+                    chatRepo.updateMessageStatus(chat.id, msg.id, MessageStatus.READ)
+                }
             }
         }
     }

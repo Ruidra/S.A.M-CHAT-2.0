@@ -26,9 +26,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,11 +40,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -77,11 +82,16 @@ fun SettingsScreen(
     onUpdateProfile: (name: String, about: String, rawPhone: String, countryCode: String) -> Unit,
     onCycleTheme: () -> Unit,
     onLogout: () -> Unit,
+    readReceiptsEnabled: Boolean = true,
+    defaultDisappearingHours: Int = 0,
+    onToggleReadReceipts: (Boolean) -> Unit = {},
+    onSetDefaultDisappearingHours: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sam = LocalSamColors.current
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
     var showLogoutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showDefaultTimerDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -301,6 +311,83 @@ fun SettingsScreen(
                 }
             }
 
+            // WhatsApp Privacy & Messaging Defaults
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = sam.panelSecondary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Chats & Privacy",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = sam.textPrimary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Filled.DoneAll, contentDescription = null, tint = SamAccent)
+                            Column {
+                                Text("Read receipts", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = sam.textPrimary)
+                                Text(
+                                    text = "Show blue checkmarks when messages are read",
+                                    fontSize = 12.sp,
+                                    color = sam.textMuted,
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = readReceiptsEnabled,
+                            onCheckedChange = onToggleReadReceipts,
+                            modifier = Modifier.testTag("read_receipts_switch"),
+                        )
+                    }
+                    HorizontalDivider(color = sam.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showDefaultTimerDialog = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("default_timer_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Filled.Timer, contentDescription = null, tint = SamAccent)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Default message timer",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = sam.textPrimary,
+                            )
+                            val label = when (defaultDisappearingHours) {
+                                24 -> "24 hours"
+                                168 -> "7 days"
+                                2160 -> "90 days"
+                                else -> "Off"
+                            }
+                            Text(
+                                text = "Start new chats with disappearing messages: $label",
+                                fontSize = 12.sp,
+                                color = sam.textMuted,
+                            )
+                        }
+                    }
+                }
+            }
+
             // Theme Option
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -414,6 +501,49 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditProfile = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showDefaultTimerDialog) {
+        val options = listOf(0 to "Off", 24 to "24 hours", 168 to "7 days", 2160 to "90 days")
+        var selectedHours by rememberSaveable(defaultDisappearingHours) {
+            mutableIntStateOf(defaultDisappearingHours)
+        }
+        AlertDialog(
+            onDismissRequest = { showDefaultTimerDialog = false },
+            title = { Text("Default message timer") },
+            text = {
+                Column {
+                    options.forEach { (hours, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedHours = hours }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selectedHours == hours, onClick = { selectedHours = hours })
+                            Text(label, color = sam.textPrimary)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDefaultTimerDialog = false
+                        onSetDefaultDisappearingHours(selectedHours)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SamAccent, contentColor = Color.White),
+                ) {
+                    Text("Apply")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDefaultTimerDialog = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
