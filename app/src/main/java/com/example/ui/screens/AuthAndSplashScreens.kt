@@ -102,6 +102,7 @@ fun AuthScreen(
     var otpCode by rememberSaveable { mutableStateOf("") }
     var verificationIdState by rememberSaveable { mutableStateOf("") }
     var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSendingOtp by remember { mutableStateOf(false) }
     var isRegisteredBroadcastAlert by rememberSaveable { mutableStateOf<String?>(null) }
 
     Box(
@@ -214,6 +215,7 @@ fun AuthScreen(
                     }
 
                     Button(
+                        enabled = !isSendingOtp,
                         onClick = {
                             if (name.isBlank() || phoneInput.isBlank()) {
                                 errorMessage = "Please enter both name and phone number."
@@ -224,25 +226,30 @@ fun AuthScreen(
                                 return@Button
                             }
                             errorMessage = null
-                            if (activity != null) {
+                            if (activity != null && authHelper.isAvailable(activity)) {
+                                isSendingOtp = true
                                 authHelper.verifyPhoneNumber(
                                     activity = activity,
                                     phoneE164 = phoneInput,
                                     onCodeSent = { vId ->
+                                        isSendingOtp = false
                                         verificationIdState = vId
                                         showOtpDialog = true
                                     },
                                     onVerificationCompleted = { _ ->
+                                        isSendingOtp = false
                                         val handle = "u_${name.lowercase().replace(" ", "").take(8)}"
-                                        isRegisteredBroadcastAlert = "📢 New user joined S.A.M CHAT: $name ($phoneInput) just registered via Firebase Phone Auth!"
                                         onLogin(name, handle, phoneInput)
                                     },
-                                    onVerificationFailed = { _ ->
-                                        // Fallback to free test mode OTP dialog
+                                    onVerificationFailed = { e ->
+                                        isSendingOtp = false
+                                        // Fallback to free test mode OTP dialog while showing why live SMS failed
+                                        errorMessage = "SMS provider unavailable (${e.localizedMessage ?: "check Firebase Auth"}). You can use test OTP 123456."
                                         showOtpDialog = true
                                     }
                                 )
                             } else {
+                                errorMessage = "Firebase Phone Auth unavailable on this device. Using test OTP mode (123456)."
                                 showOtpDialog = true
                             }
                         },
@@ -257,9 +264,33 @@ fun AuthScreen(
                             .testTag("login_submit_button"),
                     ) {
                         Text(
-                            text = "Send SMS Verification Code (Free Test Mode)",
+                            text = if (isSendingOtp) "Sending OTP…" else "Send SMS Verification Code (Free Test Mode)",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
+                        )
+                    }
+
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            if (name.isBlank() || phoneInput.isBlank()) {
+                                errorMessage = "Please enter both name and phone number."
+                                return@TextButton
+                            }
+                            if (!phoneInput.startsWith("+") || phoneInput.length < 10) {
+                                errorMessage = "Please enter a valid phone number in E.164 format (e.g. +8801712345678)."
+                                return@TextButton
+                            }
+                            isSendingOtp = false
+                            errorMessage = null
+                            showOtpDialog = true
+                        },
+                        modifier = Modifier.testTag("test_otp_fallback_button"),
+                    ) {
+                        Text(
+                            text = "Use Test OTP Code (123456)",
+                            color = SamAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
                         )
                     }
 

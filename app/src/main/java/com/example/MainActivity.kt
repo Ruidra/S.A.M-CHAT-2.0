@@ -85,20 +85,45 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StartupDiagnostics.recordOk(
+            StartupStage.MAIN_ACTIVITY,
+            "onCreate entered (savedState=${savedInstanceState != null})",
+        )
 
         // STEP 1: Configure App Check with launch intent before any UI or ViewModels
         configureAppCheck(this, intent)
 
-        enableEdgeToEdge()
+        try {
+            enableEdgeToEdge()
+        } catch (t: Throwable) {
+            StartupDiagnostics.recordWarn(
+                StartupStage.MAIN_ACTIVITY,
+                "enableEdgeToEdge failed on this ROM; continuing with default window insets",
+                t,
+            )
+        }
 
         // STEP 2: Initialize Compose UI
-        setContent {
-            val viewModel: SamChatViewModel = viewModel()
-            val userPrefs by viewModel.userPrefs.collectAsStateWithLifecycle()
+        try {
+            setContent {
+                val viewModel: SamChatViewModel = viewModel()
+                val userPrefs by viewModel.userPrefs.collectAsStateWithLifecycle()
 
-            SamChatTheme(themeMode = userPrefs.themeMode) {
-                SamChatRoot(viewModel = viewModel)
+                LaunchedEffect(Unit) {
+                    StartupDiagnostics.recordOk(StartupStage.COMPOSE_UI, "Root composition loaded")
+                }
+
+                SamChatTheme(themeMode = userPrefs.themeMode) {
+                    SamChatRoot(viewModel = viewModel)
+                }
             }
+        } catch (t: Throwable) {
+            StartupDiagnostics.recordFailure(
+                StartupStage.COMPOSE_UI,
+                "Failed to load Compose UI",
+                t,
+            )
+            throw t
         }
     }
 }
@@ -156,6 +181,10 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
 
     val totalUnreadChats = allChats.filter { !it.isArchived }.sumOf { it.unreadCount }
     val unviewedUpdatesCount = statuses.count { !it.isMine && !it.isViewed }
+
+    LaunchedEffect(Unit) {
+        StartupDiagnostics.recordOk(StartupStage.NAVIGATION, "State-driven navigation ready")
+    }
 
     LaunchedEffect(toastMessage) {
         if (toastMessage != null) {
@@ -285,6 +314,8 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                             defaultDisappearingHours = userPrefs.defaultDisappearingHours,
                                             onToggleReadReceipts = { viewModel.setReadReceiptsEnabled(it) },
                                             onSetDefaultDisappearingHours = { viewModel.setDefaultDisappearingHours(it) },
+                                            onImportScannedContact = { n, p, a -> viewModel.importScannedContact(n, p, a) },
+                                            onShowToast = { viewModel.showToast(it) },
                                         )
                                         isNewChatOpen -> NewChatScreen(
                                             contacts = contacts,
@@ -575,6 +606,8 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
                                         defaultDisappearingHours = userPrefs.defaultDisappearingHours,
                                         onToggleReadReceipts = { viewModel.setReadReceiptsEnabled(it) },
                                         onSetDefaultDisappearingHours = { viewModel.setDefaultDisappearingHours(it) },
+                                        onImportScannedContact = { n, p, a -> viewModel.importScannedContact(n, p, a) },
+                                        onShowToast = { viewModel.showToast(it) },
                                     )
                                 }
                                 MobilePaneState.NEW_CHAT -> {
@@ -724,12 +757,13 @@ private fun SamChatRoot(viewModel: SamChatViewModel) {
             }
         }
 
-        if (activeCallSession != null) {
+        val currentCall = activeCallSession
+        if (currentCall != null) {
             BackHandler {
-                viewModel.endActiveCall(0, activeCallSession?.isVideo ?: false)
+                viewModel.endActiveCall(0, currentCall.isVideo)
             }
             ActiveCallOverlay(
-                session = activeCallSession!!,
+                session = currentCall,
                 onEndCall = { durationSec, isVideo ->
                     viewModel.endActiveCall(durationSec, isVideo)
                 },

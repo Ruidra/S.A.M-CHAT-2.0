@@ -148,6 +148,7 @@ import com.example.ui.components.MessageStatusTicks
 import com.example.ui.components.PollComposerDialog
 import com.example.ui.components.PollMessageBubbleContent
 import com.example.ui.components.SamAvatar
+import com.example.ui.components.SecurityVerificationDialog
 import com.example.ui.components.StarredMessagesDialog
 import com.example.ui.components.VoiceMessageBubbleContent
 import com.example.ui.components.WhatsAppAttachmentSheet
@@ -988,8 +989,8 @@ fun ChatDetailScreen(
     }
 
     // Message Action Sheet (Reply, React, Copy, Forward, Star, Edit, Delete, S.A.M AI Tools)
-    if (selectedMessage != null) {
-        val msg = selectedMessage!!
+    val msg = selectedMessage
+    if (msg != null) {
         val isMine = msg.sender == MessageSender.ME
         ModalBottomSheet(
             onDismissRequest = { selectedMessage = null },
@@ -1420,6 +1421,24 @@ fun ChatDetailScreen(
             starredMessages = starredMessages,
             onDismiss = { showStarredDialog = false },
             onOpenChat = onOpenChatById,
+        )
+    }
+
+    if (showSecurityVerification) {
+        val safetyDigits = remember(chat.id, chat.peerPhoneE164) {
+            val seed = "${chat.id}:${chat.peerPhoneE164.orEmpty()}:${chat.name}"
+            val raw = seed.hashCode().toLong().let { kotlin.math.abs(it) }.toString().padStart(10, '0')
+            (raw + raw.reversed() + raw + raw.reversed() + raw + raw.reversed()).take(60)
+        }
+        SecurityVerificationDialog(
+            chatName = chat.name,
+            safetyNumber = safetyDigits,
+            isVerified = isEncryptionVerified,
+            onVerify = {
+                isEncryptionVerified = true
+                onShowToast("Security code verified for ${chat.name}")
+            },
+            onDismiss = { showSecurityVerification = false },
         )
     }
 

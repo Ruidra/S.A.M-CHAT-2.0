@@ -49,19 +49,24 @@ import com.example.domain.phone.PhoneNormalizationResult
 import com.example.domain.phone.PhoneNumberUtils
 import com.example.ui.screens.ActiveCallSession
 import com.example.ui.theme.ThemeMode
+import com.example.StartupDiagnostics
+import com.example.StartupStage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "SamChatViewModel"
 
@@ -160,6 +165,14 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
     val showSplash: StateFlow<Boolean> = _showSplash.asStateFlow()
 
     val userPrefs: StateFlow<UserPrefsState> = prefsRepo.userPrefsFlow
+        .catch { t ->
+            StartupDiagnostics.recordFailure(
+                StartupStage.DATABASE,
+                "Failed to read DataStore preferences; using defaults",
+                t,
+            )
+            emit(UserPrefsState())
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserPrefsState())
 
     val aiProviderStatuses: StateFlow<Map<AiProviderId, ProviderRuntimeStatus>> = aiRepo.providerStatuses
@@ -239,21 +252,27 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
     val voicePlaybackState: StateFlow<VoicePlaybackState> = voiceNoteManager.playbackState
 
     val statuses: StateFlow<List<StatusEntity>> = tabsRepo.observeActiveStatuses()
+        .catch { t -> Log.e(TAG, "Error observing statuses", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val channels: StateFlow<List<ChannelEntity>> = tabsRepo.channelsFlow
+        .catch { t -> Log.e(TAG, "Error observing channels", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val communities: StateFlow<List<CommunityEntity>> = tabsRepo.communitiesFlow
+        .catch { t -> Log.e(TAG, "Error observing communities", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val callLogs: StateFlow<List<CallLogEntity>> = tabsRepo.callLogsFlow
+        .catch { t -> Log.e(TAG, "Error observing call logs", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val starredMessages: StateFlow<List<MessageEntity>> = chatRepo.starredMessagesFlow
+        .catch { t -> Log.e(TAG, "Error observing starred messages", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allChats: StateFlow<List<ChatEntity>> = chatRepo.chatsFlow
+        .catch { t -> Log.e(TAG, "Error observing chats", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val archivedChatsCount: StateFlow<Int> = combine(allChats) { arr ->
@@ -261,9 +280,11 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val contacts: StateFlow<List<ContactEntity>> = chatRepo.contactsFlow
+        .catch { t -> Log.e(TAG, "Error observing contacts", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentContacts: StateFlow<List<ContactEntity>> = chatRepo.recentContactsFlow
+        .catch { t -> Log.e(TAG, "Error observing recent contacts", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredChats: StateFlow<List<ChatEntity>> = combine(
@@ -297,10 +318,12 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
         .flatMapLatest { chatId ->
             if (chatId == null) flowOf(emptyList())
             else chatRepo.observeMessages(chatId)
+                .catch { t -> Log.e(TAG, "Error observing messages", t); emit(emptyList()) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val aiConversations: StateFlow<List<AiConversationEntity>> = aiConversationsRepo.conversationsFlow
+        .catch { t -> Log.e(TAG, "Error observing AI conversations", t); emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeAiConversation: StateFlow<AiConversationEntity?> = combine(
@@ -314,20 +337,46 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
         .flatMapLatest { conv ->
             if (conv == null) flowOf(emptyList())
             else aiConversationsRepo.observeMessages(conv.id)
+                .catch { t -> Log.e(TAG, "Error observing AI messages", t); emit(emptyList()) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         viewModelScope.launch {
-            chatRepo.purgeExpiredMessages()
-            chatRepo.seedInitialChatsIfEmpty()
-            tabsRepo.seedInitialWhatsAppTabsIfEmpty()
-            val initialAi = aiConversationsRepo.ensureInitialConversation()
-            _activeAiConversationId.value = initialAi.id
+            try {
+                val initialAi = withContext(Dispatchers.IO) {
+                    chatRepo.purgeExpiredMessages()
+                    chatRepo.seedInitialChatsIfEmpty()
+                    tabsRepo.seedInitialWhatsAppTabsIfEmpty()
+                    aiConversationsRepo.ensureInitialConversation()
+                }
+                _activeAiConversationId.value = initialAi.id
+                StartupDiagnostics.recordOk(
+                    StartupStage.DATABASE,
+                    "Local tables verified & initial seed complete",
+                )
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                StartupDiagnostics.recordFailure(
+                    StartupStage.DATABASE,
+                    "Failed while seeding or verifying local database",
+                    t,
+                )
+                showToast("Storage initialization issue: ${t.localizedMessage ?: "retry app restart"}")
+            }
         }
         viewModelScope.launch {
-            prefsRepo.userPrefsFlow.collect { prefs ->
-                aiRepo.syncConfigs(prefs.aiConfig)
+            try {
+                prefsRepo.userPrefsFlow
+                    .catch { t ->
+                        Log.e(TAG, "DataStore sync error", t)
+                    }
+                    .collect { prefs ->
+                        aiRepo.syncConfigs(prefs.aiConfig)
+                    }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Failed to sync AI provider configs", t)
             }
         }
         viewModelScope.launch {
@@ -1564,6 +1613,37 @@ class SamChatViewModel(application: Application) : AndroidViewModel(application)
                 defaultDisappearingHours = userPrefs.value.defaultDisappearingHours,
             )
             selectChat(target.id)
+        }
+    }
+
+    fun importScannedContact(name: String, rawPhone: String, about: String) {
+        val cleanName = name.trim().ifBlank { "Scanned Contact" }
+        val normalized = when (val res = PhoneNumberUtils.normalizeToE164(rawPhone, "+880")) {
+            is PhoneNormalizationResult.Valid -> res.e164
+            is PhoneNormalizationResult.Invalid -> rawPhone.trim()
+        }
+        if (normalized.isBlank()) {
+            showToast("Scanned QR code did not contain a valid phone number")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    chatRepo.saveContact(
+                        ContactEntity(
+                            phoneE164 = normalized,
+                            displayName = cleanName,
+                            aboutText = about.trim().ifBlank { "Imported via vCard QR" },
+                            isRegistered = false,
+                        )
+                    )
+                }
+                showToast("Saved contact: $cleanName ($normalized)")
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                Log.e(TAG, "Failed to import scanned QR contact", t)
+                showToast("Could not save scanned contact")
+            }
         }
     }
 

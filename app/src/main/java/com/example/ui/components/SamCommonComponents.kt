@@ -605,7 +605,9 @@ fun ScanQrCodeDialog(
     onDismiss: () -> Unit,
 ) {
     val sam = LocalSamColors.current
-    var scannedText by rememberSaveable { mutableStateOf("BEGIN:VCARD\\nVERSION:3.0\\nFN:Alex Vance\\nTEL:+15550199\\nNOTE:Developer & Gamer\\nEND:VCARD") }
+    var scannedText by rememberSaveable {
+        mutableStateOf("BEGIN:VCARD\nVERSION:3.0\nFN:Alex Vance\nTEL:+15550199\nNOTE:Developer & Gamer\nEND:VCARD")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

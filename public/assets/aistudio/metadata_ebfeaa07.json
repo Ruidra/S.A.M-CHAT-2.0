@@ -1,0 +1,6 @@
+{
+  "name": "S.A.M-CHAT",
+  "description": "WhatsApp-style Bengali & English messenger app with S.A.M Assistant powered by Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

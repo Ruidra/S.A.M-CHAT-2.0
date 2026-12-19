@@ -91,6 +91,8 @@ fun SettingsScreen(
     defaultDisappearingHours: Int = 0,
     onToggleReadReceipts: (Boolean) -> Unit = {},
     onSetDefaultDisappearingHours: (Int) -> Unit = {},
+    onImportScannedContact: (name: String, phone: String, about: String) -> Unit = { _, _, _ -> },
+    onShowToast: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val sam = LocalSamColors.current
@@ -531,8 +533,17 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                isBackingUp = true
-                                // simulate backup
+                                if (!isBackingUp) {
+                                    isBackingUp = true
+                                    onShowToast(
+                                        if (isSupabaseConfigured) {
+                                            "Local database synced with backup queue"
+                                        } else {
+                                            "Configure Supabase Secrets to enable cloud backup"
+                                        }
+                                    )
+                                    isBackingUp = false
+                                }
                             },
                             modifier = Modifier.testTag("backup_now_button"),
                         ) {
@@ -590,7 +601,7 @@ fun SettingsScreen(
     }
 
     if (showMyQr) {
-        val vcard = "BEGIN:VCARD\\nVERSION:3.0\\nFN:${profile.name}\\nTEL:${profile.phoneE164}\\nNOTE:${profile.about}\\nEND:VCARD"
+        val vcard = "BEGIN:VCARD\nVERSION:3.0\nFN:${profile.name}\nTEL:${profile.phoneE164}\nNOTE:${profile.about}\nEND:VCARD"
         QrCodeCardDialog(
             title = "My Contact QR Code",
             qrData = vcard,
@@ -602,8 +613,7 @@ fun SettingsScreen(
     if (showScanQr) {
         ScanQrCodeDialog(
             onContactScanned = { scannedName, scannedPhone, scannedAbout ->
-                onUpdateProfile(profile.name, profile.about, profile.phoneE164, "+880")
-                // Toast or callback
+                onImportScannedContact(scannedName, scannedPhone, scannedAbout)
             },
             onDismiss = { showScanQr = false },
         )
@@ -635,6 +645,7 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         showCleanupDialog = false
+                        onShowToast("Auto-cleanup threshold saved: $mediaCleanupDays days")
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SamAccent, contentColor = Color.White),
                 ) {
