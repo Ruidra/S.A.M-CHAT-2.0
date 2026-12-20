@@ -83,4 +83,37 @@ class Api27StartupTest {
         }
         composeTestRule.waitForIdle()
     }
+
+    @Test
+    fun `startup diagnostics persists redacts reads and clears crash report on api 27`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        StartupDiagnostics.clearPendingCrashReport(context)
+        org.junit.Assert.assertNull(StartupDiagnostics.getPendingCrashReport(context))
+
+        val error = IllegalStateException("Synthetic failure token=supersecret123 AIzaSyFakeKeyValue1234567890")
+        val saved = StartupDiagnostics.saveCrashReport(
+            context = context,
+            throwable = error,
+            stageOverride = StartupStage.COMPOSE_UI.label,
+        )
+
+        assertTrue(saved.contains("IllegalStateException"))
+        assertTrue(saved.contains(StartupStage.COMPOSE_UI.label))
+        assertTrue(saved.contains("[REDACTED]"))
+        assertTrue(!saved.contains("supersecret123"))
+        assertTrue(!saved.contains("AIzaSyFakeKeyValue1234567890"))
+
+        val loaded = StartupDiagnostics.getPendingCrashReport(context)
+        assertEquals(saved, loaded)
+
+        val fallbackView = buildCrashDiagnosticView(
+            context = context,
+            report = saved,
+            onRetryLaunch = {},
+        )
+        assertNotNull(fallbackView)
+
+        StartupDiagnostics.clearPendingCrashReport(context)
+        org.junit.Assert.assertNull(StartupDiagnostics.getPendingCrashReport(context))
+    }
 }

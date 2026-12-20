@@ -285,8 +285,8 @@ fun ChatListScreen(
         }
     }
 
-    if (actionTargetChat != null) {
-        val target = actionTargetChat!!
+    val target = actionTargetChat
+    if (target != null) {
         ModalBottomSheet(
             onDismissRequest = { actionTargetChat = null },
             containerColor = sam.panel,

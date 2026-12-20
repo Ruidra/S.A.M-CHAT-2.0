@@ -102,8 +102,9 @@ fun AuthScreen(
     var otpCode by rememberSaveable { mutableStateOf("") }
     var verificationIdState by rememberSaveable { mutableStateOf("") }
     var errorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var otpDialogError by rememberSaveable { mutableStateOf<String?>(null) }
     var isSendingOtp by remember { mutableStateOf(false) }
-    var isRegisteredBroadcastAlert by rememberSaveable { mutableStateOf<String?>(null) }
+    var isVerifyingOtp by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -226,6 +227,7 @@ fun AuthScreen(
                                 return@Button
                             }
                             errorMessage = null
+                            otpDialogError = null
                             if (activity != null && authHelper.isAvailable(activity)) {
                                 isSendingOtp = true
                                 authHelper.verifyPhoneNumber(
@@ -234,23 +236,33 @@ fun AuthScreen(
                                     onCodeSent = { vId ->
                                         isSendingOtp = false
                                         verificationIdState = vId
+                                        otpCode = ""
                                         showOtpDialog = true
                                     },
-                                    onVerificationCompleted = { _ ->
-                                        isSendingOtp = false
-                                        val handle = "u_${name.lowercase().replace(" ", "").take(8)}"
-                                        onLogin(name, handle, phoneInput)
+                                    onVerificationCompleted = { credential ->
+                                        authHelper.signInWithCredential(
+                                            context = activity,
+                                            credential = credential,
+                                            onSuccess = {
+                                                isSendingOtp = false
+                                                val handle = "u_${name.lowercase().replace(" ", "").take(8)}"
+                                                onLogin(name, handle, phoneInput)
+                                            },
+                                            onFailure = { e ->
+                                                isSendingOtp = false
+                                                errorMessage = authHelper.describePhoneAuthError(e)
+                                            },
+                                        )
                                     },
                                     onVerificationFailed = { e ->
                                         isSendingOtp = false
-                                        // Fallback to free test mode OTP dialog while showing why live SMS failed
-                                        errorMessage = "SMS provider unavailable (${e.localizedMessage ?: "check Firebase Auth"}). You can use test OTP 123456."
-                                        showOtpDialog = true
+                                        verificationIdState = ""
+                                        errorMessage = authHelper.describePhoneAuthError(e)
                                     }
                                 )
                             } else {
-                                errorMessage = "Firebase Phone Auth unavailable on this device. Using test OTP mode (123456)."
-                                showOtpDialog = true
+                                verificationIdState = ""
+                                errorMessage = "Firebase Phone Auth is unavailable on this device. Tap \"Use Test OTP Code (123456)\" below."
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -281,6 +293,9 @@ fun AuthScreen(
                                 return@TextButton
                             }
                             isSendingOtp = false
+                            verificationIdState = ""
+                            otpCode = ""
+                            otpDialogError = null
                             errorMessage = null
                             showOtpDialog = true
                         },
@@ -308,78 +323,104 @@ fun AuthScreen(
 
     if (showOtpDialog) {
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showOtpDialog = false },
+            onDismissRequest = {
+                if (!isVerifyingOtp) {
+                    showOtpDialog = false
+                    otpDialogError = null
+                }
+            },
             title = { Text("Verify SMS OTP Code") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Enter the 6-digit verification code sent to $phoneInput. (Free Test Code: 123456)",
+                        text = if (verificationIdState.isNotBlank()) {
+                            "Enter the 6-digit verification code sent to $phoneInput."
+                        } else {
+                            "Test OTP mode for $phoneInput. Enter 123456 to continue."
+                        },
                         fontSize = 13.sp,
                         color = sam.textMuted,
                     )
                     OutlinedTextField(
                         value = otpCode,
-                        onValueChange = { if (it.length <= 6) otpCode = it },
+                        onValueChange = {
+                            if (it.length <= 6) {
+                                otpCode = it
+                                otpDialogError = null
+                            }
+                        },
                         label = { Text("Enter 6-digit OTP") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth().testTag("otp_code_input"),
                     )
+                    if (otpDialogError != null) {
+                        Text(
+                            text = otpDialogError ?: "",
+                            color = sam.danger,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !isVerifyingOtp,
                     onClick = {
-                        try {
-                            if (verificationIdState.isNotBlank() && otpCode != "123456" && otpCode != "000000") {
-                                authHelper.verifyOtp(verificationIdState, otpCode)
-                            } else if (otpCode != "123456" && otpCode != "000000") {
-                                errorMessage = "Invalid OTP code. Use 123456 for free testing."
-                                showOtpDialog = false
+                        val trimmedCode = otpCode.trim()
+                        if (trimmedCode.length != 6) {
+                            otpDialogError = "Please enter a 6-digit verification code."
+                            return@Button
+                        }
+                        if (verificationIdState.isNotBlank()) {
+                            isVerifyingOtp = true
+                            otpDialogError = null
+                            try {
+                                val credential = authHelper.verifyOtp(verificationIdState, trimmedCode)
+                                authHelper.signInWithCredential(
+                                    context = context,
+                                    credential = credential,
+                                    onSuccess = {
+                                        isVerifyingOtp = false
+                                        showOtpDialog = false
+                                        val handle = "u_${name.lowercase().replace(" ", "").take(8)}"
+                                        onLogin(name, handle, phoneInput)
+                                    },
+                                    onFailure = { e ->
+                                        isVerifyingOtp = false
+                                        otpDialogError = authHelper.describePhoneAuthError(e)
+                                    },
+                                )
+                            } catch (e: Exception) {
+                                isVerifyingOtp = false
+                                otpDialogError = authHelper.describePhoneAuthError(e)
+                            }
+                        } else {
+                            if (trimmedCode != "123456" && trimmedCode != "000000") {
+                                otpDialogError = "Invalid OTP code. Enter 123456 for free testing."
                                 return@Button
                             }
                             showOtpDialog = false
+                            otpDialogError = null
                             val handle = "u_${name.lowercase().replace(" ", "").take(8)}"
-                            isRegisteredBroadcastAlert = "📢 New user joined S.A.M CHAT: $name ($phoneInput) just registered!"
                             onLogin(name, handle, phoneInput)
-                        } catch (e: Exception) {
-                            errorMessage = "OTP verification error: ${e.localizedMessage}"
-                            showOtpDialog = false
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = SamAccent, contentColor = Color.White),
                     modifier = Modifier.testTag("verify_otp_button"),
                 ) {
-                    Text("Verify & Register")
+                    Text(if (isVerifyingOtp) "Verifying…" else "Verify & Register")
                 }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showOtpDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-            containerColor = sam.panel,
-        )
-    }
-
-    if (isRegisteredBroadcastAlert != null) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { isRegisteredBroadcastAlert = null },
-            title = { Text("Public Join Broadcast (Telegram-Style)") },
-            text = {
-                Text(
-                    text = isRegisteredBroadcastAlert ?: "",
-                    fontSize = 14.sp,
-                    color = sam.textPrimary,
-                    fontWeight = FontWeight.Medium,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { isRegisteredBroadcastAlert = null },
-                    colors = ButtonDefaults.buttonColors(containerColor = SamAccent),
+                androidx.compose.material3.TextButton(
+                    enabled = !isVerifyingOtp,
+                    onClick = {
+                        showOtpDialog = false
+                        otpDialogError = null
+                    },
                 ) {
-                    Text("OK", color = Color.White)
+                    Text("Cancel")
                 }
             },
             containerColor = sam.panel,

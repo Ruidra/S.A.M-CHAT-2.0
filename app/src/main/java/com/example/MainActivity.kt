@@ -90,8 +90,24 @@ class MainActivity : ComponentActivity() {
             "onCreate entered (savedState=${savedInstanceState != null})",
         )
 
+        // If the previous launch crashed, show the plain Android View error report BEFORE
+        // touching App Check, edge-to-edge, Compose, or ViewModels.
+        val pendingCrashReport = StartupDiagnostics.getPendingCrashReport(this)
+        if (pendingCrashReport != null) {
+            showCrashDiagnosticView(pendingCrashReport)
+            return
+        }
+
         // STEP 1: Configure App Check with launch intent before any UI or ViewModels
-        configureAppCheck(this, intent)
+        try {
+            configureAppCheck(this, intent)
+        } catch (t: Throwable) {
+            StartupDiagnostics.recordWarn(
+                StartupStage.FIREBASE,
+                "App Check setup threw during startup; continuing without it",
+                t,
+            )
+        }
 
         try {
             enableEdgeToEdge()
@@ -123,8 +139,25 @@ class MainActivity : ComponentActivity() {
                 "Failed to load Compose UI",
                 t,
             )
-            throw t
+            val report = StartupDiagnostics.saveCrashReport(
+                context = this,
+                throwable = t,
+                stageOverride = StartupStage.COMPOSE_UI.label,
+            )
+            showCrashDiagnosticView(report)
         }
+    }
+
+    private fun showCrashDiagnosticView(report: String) {
+        val view = buildCrashDiagnosticView(
+            context = this,
+            report = report,
+            onRetryLaunch = {
+                StartupDiagnostics.clearPendingCrashReport(this)
+                recreate()
+            },
+        )
+        setContentView(view)
     }
 }
 
